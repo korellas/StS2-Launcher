@@ -44,9 +44,12 @@ public sealed class SystemStatsReader
             // Field 14 (utime) and 15 (stime) are 1-indexed and follow the comm
             // field, which may itself contain spaces inside parentheses.
             int commEnd = stat.LastIndexOf(')');
-            var fields = stat[(commEnd + 2)..].Split(' ');
-            long utime = long.Parse(fields[11], CultureInfo.InvariantCulture);
-            long stime = long.Parse(fields[12], CultureInfo.InvariantCulture);
+            var values = stat.AsSpan(commEnd + 2);
+            Span<System.Range> fields = stackalloc System.Range[14];
+            if (values.Split(fields, ' ') < 13)
+                return null;
+            long utime = long.Parse(values[fields[11]], CultureInfo.InvariantCulture);
+            long stime = long.Parse(values[fields[12]], CultureInfo.InvariantCulture);
             long ticks = utime + stime;
 
             if (_lastCpuTicks < 0)
