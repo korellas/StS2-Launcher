@@ -21,8 +21,7 @@ public sealed class GraphicsSettings
     private const string PacingMode = "window/frame_pacing/android/swappy_mode";
 
     public int RenderScale = 100;
-    public int Msaa = -1;
-    public int Hdr = -1;
+    public int Hdr;
     public int TextureFilter = -1;
     public bool DirectCardPortraits;
     public int RadialBlurSamples = 12;
@@ -46,7 +45,6 @@ public sealed class GraphicsSettings
             var values = PresetValues(preset);
             if (
                 RenderScale == values.RenderScale
-                && Msaa == values.Msaa
                 && Hdr == values.Hdr
                 && TextureFilter == values.TextureFilter
                 && DirectCardPortraits == values.DirectCardPortraits
@@ -66,7 +64,6 @@ public sealed class GraphicsSettings
     public void CopyVisualsFrom(GraphicsSettings values)
     {
         RenderScale = values.RenderScale;
-        Msaa = values.Msaa;
         Hdr = values.Hdr;
         TextureFilter = values.TextureFilter;
         DirectCardPortraits = values.DirectCardPortraits;
@@ -79,25 +76,13 @@ public sealed class GraphicsSettings
         preset switch
         {
             GraphicsPreset.GameDefault => new GraphicsSettings(),
-            GraphicsPreset.Quality => new GraphicsSettings { Msaa = 4, TextureFilter = 6 },
-            GraphicsPreset.Balanced => new GraphicsSettings
-            {
-                RenderScale = 85,
-                Msaa = 0,
-                Hdr = 0,
-                TextureFilter = 4,
-                RadialBlurSamples = 6,
-                BackgroundParticles = 50,
-            },
+            GraphicsPreset.Quality => new GraphicsSettings { TextureFilter = 6 },
+            GraphicsPreset.Balanced => new GraphicsSettings { RenderScale = 85, TextureFilter = 4 },
             GraphicsPreset.Battery => new GraphicsSettings
             {
                 RenderScale = 75,
-                Msaa = 0,
-                Hdr = 0,
                 TextureFilter = 4,
                 RadialBlurSamples = 0,
-                ScreenDistortion = false,
-                BackgroundParticles = 0,
             },
             _ => throw new ArgumentOutOfRangeException(nameof(preset)),
         };
@@ -111,13 +96,9 @@ public sealed class GraphicsSettings
             if (config.Load(Path) != Error.Ok)
                 return settings;
             settings.RenderScale = ReadInt(config, "render_scale", 100, 50, 75, 85, 100);
-            settings.Msaa = ReadInt(config, "msaa", -1, -1, 0, 2, 4, 8);
-            settings.Hdr = ReadInt(config, "hdr", -1, -1, 0, 1);
             settings.TextureFilter = ReadInt(config, "texture_filter", -1, -1, 1, 2, 4, 6);
             settings.DirectCardPortraits = ReadBool(config, "direct_card_portraits", false);
-            settings.RadialBlurSamples = ReadInt(config, "radial_blur_samples", 12, 0, 6, 12);
-            settings.ScreenDistortion = ReadBool(config, "screen_distortion", true);
-            settings.BackgroundParticles = ReadInt(config, "background_particles", 100, 0, 50, 100);
+            settings.RadialBlurSamples = ReadInt(config, "radial_blur_samples", 12, 0, 12);
             settings.ShaderWarmup = ReadBool(config, "shader_warmup", true);
             settings.FramePacing = ReadInt(config, "frame_pacing", -1, -2, -1, 0, 1, 2);
         }
@@ -137,7 +118,8 @@ public sealed class GraphicsSettings
             if (File.Exists(Path) && config.Load(Path) != Error.Ok)
                 throw new IOException("Could not read existing graphics configuration");
             config.SetValue(Section, "render_scale", RenderScale);
-            config.SetValue(Section, "msaa", Msaa);
+            if (config.HasSectionKey(Section, "msaa"))
+                config.EraseSectionKey(Section, "msaa");
             config.SetValue(Section, "hdr", Hdr);
             config.SetValue(Section, "texture_filter", TextureFilter);
             config.SetValue(Section, "direct_card_portraits", DirectCardPortraits);

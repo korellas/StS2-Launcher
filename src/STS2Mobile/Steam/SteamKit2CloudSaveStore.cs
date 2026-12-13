@@ -38,11 +38,7 @@ public class SteamKit2CloudSaveStore : ICloudSaveStore, IDisposable
         CloudStoreHolder.Current = this;
     }
 
-    public void Flush(int timeoutMs = 5000)
-    {
-        _writeQueue.Flush(timeoutMs);
-        _connection.Flush();
-    }
+    public Task FlushAsync() => _writeQueue.FlushAsync();
 
     public void Dispose()
     {
@@ -441,27 +437,25 @@ public class SteamKit2CloudSaveStore : ICloudSaveStore, IDisposable
                 var url = $"{scheme}://{block.url_host}{block.url_path}";
 
                 var method = block.http_method == 2 ? HttpMethod.Post : HttpMethod.Put;
-                var request = new HttpRequestMessage(method, url);
-
-                byte[] bodyData =
+                using var request = new HttpRequestMessage(method, url);
+                request.Content =
                     block.explicit_body_data?.Length > 0
-                        ? block.explicit_body_data
-                        : uploadBytes[
-                            (int)block.block_offset..(
-                                (int)block.block_offset + (int)block.block_length
-                            )
-                        ];
-
-                request.Content = new ByteArrayContent(bodyData);
+                        ? new ByteArrayContent(block.explicit_body_data)
+                        : new ByteArrayContent(
+                            uploadBytes,
+                            (int)block.block_offset,
+                            (int)block.block_length
+                        );
                 request.Content.Headers.ContentType =
                     new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
-                request.Content.Headers.ContentLength = bodyData.Length;
 
                 foreach (var header in block.request_headers)
                     request.Headers.TryAddWithoutValidation(header.name, header.value);
 
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                var httpResponse = await _http.SendAsync(request, cts.Token).ConfigureAwait(false);
+                using var httpResponse = await _http
+                    .SendAsync(request, cts.Token)
+                    .ConfigureAwait(false);
                 httpResponse.EnsureSuccessStatusCode();
             }
 

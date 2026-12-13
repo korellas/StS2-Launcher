@@ -3,12 +3,11 @@ using System.Reflection;
 using Godot;
 using HarmonyLib;
 using STS2Mobile.Audio;
-using STS2Mobile.Steam;
 
 namespace STS2Mobile.Patches;
 
 // Handles app backgrounding and foregrounding. Mutes audio, pauses the scene
-// tree, flushes cloud writes on background. Opens the pause menu on resume.
+// tree. Opens the pause menu on resume.
 public static class AppLifecyclePatches
 {
     public static void Apply(Harmony harmony)
@@ -84,16 +83,7 @@ public static class AppLifecyclePatches
             var node = (Node)__instance;
             node.GetTree().Paused = true;
 
-            // Flush pending cloud writes before the OS may kill the process
-            try
-            {
-                CloudStoreHolder.Current?.Flush(5000);
-            }
-            catch (Exception ex)
-            {
-                PatchHelper.Log($"Cloud flush on background failed: {ex.Message}");
-            }
-
+            // The independent cloud writer keeps draining while the tree is paused.
             PatchHelper.Log("App backgrounded: audio muted, SceneTree paused");
         }
         catch (Exception ex)
@@ -249,18 +239,11 @@ public static class AppLifecyclePatches
     // system back gesture here: terminating meant a stray back press discarded a
     // run in progress with no warning. The app stays in recents exactly as the
     // home button leaves it, and the launcher's own Quit entry is the deliberate
-    // way out. Saves are written by the original Quit() callers before this runs,
-    // and the cloud flush below covers the rest either way.
+    // way out.
     public static bool QuitPrefix(object __instance)
     {
         try
         {
-            try
-            {
-                CloudStoreHolder.Current?.Flush(5000);
-            }
-            catch { }
-
             PatchHelper.Log("NGame.Quit intercepted, backgrounding instead of exiting");
             var jcw = Engine.GetSingleton("JavaClassWrapper");
             var wrapper = (GodotObject)jcw.Call("wrap", "com.game.sts2launcher.GodotApp");

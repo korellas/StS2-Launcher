@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Concurrent;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace STS2Mobile.Steam;
 
 // Background thread work queue for cloud write operations. Processes actions
-// sequentially to avoid mid-game stutters. Supports flush with timeout for
-// graceful shutdown on app background.
+// sequentially to avoid mid-game stutters.
 public class CloudWriteQueue : IDisposable
 {
     private readonly BlockingCollection<Action> _queue = new();
@@ -25,30 +25,19 @@ public class CloudWriteQueue : IDisposable
         _queue.Add(action);
     }
 
-    // Waits for pending work to complete, up to timeoutMs. Does not break the
-    // queue — new work can still be enqueued after flush returns.
-    public void Flush(int timeoutMs = 5000)
+    // A FIFO marker also waits for the write already removed by the worker.
+    public Task FlushAsync(int timeoutMs = 5000)
     {
-        if (_queue.Count == 0)
-            return;
-
-        PatchHelper.Log($"[Cloud] Flushing {_queue.Count} pending writes...");
-        var deadline = Environment.TickCount64 + timeoutMs;
-
-        while (_queue.Count > 0 && Environment.TickCount64 < deadline)
-            Thread.Sleep(100);
-
-        if (_queue.Count > 0)
-            PatchHelper.Log($"[Cloud] Flush timed out, {_queue.Count} writes remaining");
-        else
-            PatchHelper.Log("[Cloud] Flush completed");
+        var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Enqueue(drained.SetResult);
+        return drained.Task.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs));
     }
 
     public void Dispose()
     {
-        Flush(5000);
         _queue.CompleteAdding();
-        _thread.Join(2000);
+        if (!_thread.Join(7000))
+            throw new TimeoutException("Cloud writer is still running");
         _queue.Dispose();
     }
 

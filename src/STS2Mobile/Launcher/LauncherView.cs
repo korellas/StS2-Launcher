@@ -29,13 +29,7 @@ public class LauncherView
         _scale = scale;
         parent.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 
-        var vpSize = parent.GetViewport()?.GetVisibleRect().Size ?? new Vector2(1920, 1080);
-
         Localization.Install();
-        GameAssets.LogAvailability();
-        PatchHelper.Log($"[Translate] {new TranslationBridge().Capabilities()}");
-        GameAssets.DescribeTheme(GameAssets.MenuButtonTheme);
-        GameAssets.DescribeTheme(GameAssets.SettingsRowTheme);
 
         var bg = new ScreenBackground();
         bg.GuiInput += DismissKeyboard;
@@ -49,15 +43,17 @@ public class LauncherView
         {
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            AnchorTop = 0.56f,
-            AnchorBottom = 0.56f,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
             GrowHorizontal = Control.GrowDirection.Both,
             GrowVertical = Control.GrowDirection.Both,
         };
         menu.CustomMinimumSize = new Vector2((int)(520 * scale), 0);
         menu.AddThemeConstantOverride("separation", (int)(2 * scale));
-        parent.AddChild(menu);
         _menu = menu;
+        menu.Resized += FitMenu;
+        parent.Resized += FitMenu;
+        parent.AddChild(menu);
 
         // The replacement artwork identifies compatibility. The adjacent plain
         // text makes the project's unofficial status explicit.
@@ -124,7 +120,11 @@ public class LauncherView
         settingsOverlay.Opened += versions.Refresh;
         var graphics = new GraphicsSection(scale, Actions.GraphicsGroup) { Visible = false };
         graphics.HelpRequested += ShowGraphicsHelp;
+        graphics.EngineBenchmarkRequested += () =>
+            RenderBenchmarkScreen.OpenEngine((LauncherUI)parent);
         graphics.BenchmarkRequested += () => RenderBenchmarkScreen.Open((LauncherUI)parent);
+        graphics.ComparisonRequested += () =>
+            RenderBenchmarkScreen.OpenComparison((LauncherUI)parent);
         Actions.GraphicsHelpRequested += ShowGraphicsHelp;
         settingsOverlay.Content.AddChild(graphics);
         foreach (Node child in settingsOverlay.Header.GetChildren())
@@ -163,25 +163,31 @@ public class LauncherView
         // The announcement body arrives with the list, so reading happens here
         // rather than in a browser. The list and the article share the panel,
         // swapping places.
-        var article = new NewsArticleView(scale) { Visible = false };
-        newsOverlay.Content.AddChild(article);
-
+        NewsArticleView article = null;
         News.ArticleSelected += item =>
         {
+            if (article == null)
+            {
+                article = new NewsArticleView(scale);
+                article.BackRequested += () =>
+                {
+                    article.Visible = false;
+                    News.Visible = true;
+                };
+                article.OpenOriginalRequested += NewsSection.OpenInBrowser;
+                newsOverlay.Content.AddChild(article);
+            }
+
             News.Visible = false;
             article.Show(item, NewsSection.FormatDate(item.Date));
         };
-        article.BackRequested += () =>
-        {
-            article.Visible = false;
-            News.Visible = true;
-        };
-        article.OpenOriginalRequested += NewsSection.OpenInBrowser;
 
         newsOverlay.Opened += () =>
         {
-            article.Visible = false;
+            if (article != null)
+                article.Visible = false;
             News.Visible = true;
+            NewsOpened?.Invoke();
         };
 
         parent.AddChild(newsOverlay);
@@ -216,7 +222,12 @@ public class LauncherView
             scale,
             heightRatio: 0.78f
         );
-        legalOverlay.Content.AddChild(new LegalInfoView(scale));
+        legalOverlay.Opened += LoadNotices;
+        void LoadNotices()
+        {
+            legalOverlay.Content.AddChild(new LegalInfoView(scale));
+            legalOverlay.Opened -= LoadNotices;
+        }
         parent.AddChild(legalOverlay);
 
         // Secondary entries sit closer together than PLAY does, giving the menu
@@ -242,7 +253,8 @@ public class LauncherView
         menu.AddChild(legalEntry);
 
         var quitEntry = new GameMenuButton(Localization.Tr("MENU_QUIT"), scale);
-        quitEntry.Pressed += () => ShowConfirmation(Localization.Tr("QUIT_CONFIRM"), QuitApp);
+        quitEntry.Pressed += () =>
+            ShowConfirmation(Localization.Tr("QUIT_CONFIRM"), () => QuitRequested?.Invoke());
         menu.AddChild(quitEntry);
 
         // Footer: version on the left, FMOD attribution on the right. The credit
@@ -261,6 +273,7 @@ public class LauncherView
             GrowVertical = Control.GrowDirection.Begin,
         };
         parent.AddChild(footer);
+        parent.MoveChild(footer, menu.GetIndex());
 
         _versionLabel = new StyledLabel("", scale, fontSize: 11, align: HorizontalAlignment.Left);
         _versionLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -349,9 +362,22 @@ public class LauncherView
         Actions.HideAll();
     }
 
+    private void FitMenu()
+    {
+        if (_menu.Size.Y <= 0 || _parent.Size.Y <= 0)
+            return;
+        _menu.PivotOffset = _menu.Size * 0.5f;
+        _menu.Scale = Vector2.One * Mathf.Min(1f, _parent.Size.Y * 0.96f / _menu.Size.Y);
+    }
+
+    private int _keyboardHeight = -1;
+
     public void UpdateKeyboardOffset()
     {
         var kbHeight = DisplayServer.VirtualKeyboardGetHeight();
+        if (kbHeight == _keyboardHeight)
+            return;
+        _keyboardHeight = kbHeight;
         if (kbHeight > 0)
         {
             var windowSize = DisplayServer.WindowGetSize();
@@ -373,47 +399,21 @@ public class LauncherView
     // Loads the FMOD logo extracted by GodotApp from internal storage.
     private static TextureRect LoadFmodLogo(float scale)
     {
-        try
-        {
-            var logoPath = System.IO.Path.Combine(OS.GetDataDir(), "fmod_logo.png");
-            if (!System.IO.File.Exists(logoPath))
-            {
-                PatchHelper.Log($"FMOD logo not found at {logoPath}");
-                return null;
-            }
-
-            var bytes = System.IO.File.ReadAllBytes(logoPath);
-            var image = new Image();
-            image.LoadPngFromBuffer(bytes);
-
-            var tex = ImageTexture.CreateFromImage(image);
-            var rect = new TextureRect();
-            rect.Texture = tex;
-            rect.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
-            rect.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
-            rect.CustomMinimumSize = new Vector2((int)(120 * scale), (int)(30 * scale));
-            return rect;
-        }
-        catch (Exception ex)
-        {
-            PatchHelper.Log($"Failed to load FMOD logo: {ex.Message}");
+        var logo = LauncherTheme.LoadPng("fmod_logo.png");
+        if (logo == null)
             return null;
-        }
+
+        return new TextureRect
+        {
+            Texture = logo,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            CustomMinimumSize = new Vector2((int)(120 * scale), (int)(30 * scale)),
+        };
     }
 
-    // Same exit path the game's own Quit takes, so leaving from the launcher and
-    // leaving from the game behave identically.
-    private static void QuitApp()
-    {
-        try
-        {
-            LauncherModel.GetGodotApp()?.Call("quitApp");
-        }
-        catch (Exception ex)
-        {
-            PatchHelper.Log($"[Launcher] quit failed: {ex.Message}");
-        }
-    }
+    public event Action NewsOpened;
+    public event Action QuitRequested;
 
     public void ShowConfirmation(string message, Action onConfirmed)
     {

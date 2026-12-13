@@ -4,17 +4,8 @@ using Godot;
 
 namespace STS2Mobile.Launcher.Components;
 
-// Gives the launcher access to the game's own UI resources.
-//
-// The launcher boots from a bootstrap PCK holding nothing but project.godot, so
-// res:// is empty and everything used to be hand-rolled StyleBoxes that never
-// looked like the game. Once the game files are downloaded, its PCK is sitting
-// in app storage and can simply be mounted: after that the real menu themes,
-// panel textures and fonts load through res:// like any other resource.
-//
-// Nothing here is required. Before the first download the pack does not exist,
-// and a game update could move any of these paths, so every lookup falls back to
-// the launcher's own styling and says so in the log rather than failing silently.
+// Android normally opens the game pack as --main-pack. A standalone
+// launcher can also start with only the bootstrap pack and its own styling.
 public static class GameAssets
 {
     public const string MenuButtonTheme = "res://themes/main_menu_text_button.tres";
@@ -66,6 +57,12 @@ public static class GameAssets
 
         try
         {
+            if (ResourceLoader.Exists(MenuButtonTheme))
+            {
+                _mounted = true;
+                return;
+            }
+
             var pck = Path.Combine(OS.GetDataDir(), "game", "SlayTheSpire2.pck");
             if (!File.Exists(pck))
             {
@@ -87,54 +84,6 @@ public static class GameAssets
         catch (Exception ex)
         {
             PatchHelper.Log($"[GameAssets] mount failed: {ex.Message}");
-        }
-    }
-
-    // Logs what actually resolved, so a game update that moves a path shows up as
-    // a specific missing resource instead of the UI quietly reverting.
-    public static void LogAvailability()
-    {
-        if (!Available)
-            return;
-
-        foreach (
-            var path in new[]
-            {
-                MenuButtonTheme,
-                SettingsRowTheme,
-                SettingsTabTheme,
-                FontRegular,
-                FontBold,
-                FontKorean,
-                SubmenuPanel,
-                SubmenuPanelShort,
-            }
-        )
-        {
-            PatchHelper.Log(
-                $"[GameAssets] {(ResourceLoader.Exists(path) ? "ok  " : "MISS")} {path}"
-            );
-        }
-    }
-
-    // Dumps what a theme actually defines. Godot resolves theme entries by type
-    // name, so guessing the name silently yields an unstyled control — the log is
-    // the only way to know what a game theme is keyed on.
-    public static void DescribeTheme(string path)
-    {
-        var theme = Load<Theme>(path);
-        if (theme == null)
-            return;
-
-        foreach (var type in theme.GetTypeList())
-        {
-            PatchHelper.Log(
-                $"[GameAssets] {path} type='{type}' "
-                    + $"fonts=[{string.Join(",", theme.GetFontList(type))}] "
-                    + $"colors=[{string.Join(",", theme.GetColorList(type))}] "
-                    + $"styles=[{string.Join(",", theme.GetStyleboxList(type))}] "
-                    + $"consts=[{string.Join(",", theme.GetConstantList(type))}]"
-            );
         }
     }
 

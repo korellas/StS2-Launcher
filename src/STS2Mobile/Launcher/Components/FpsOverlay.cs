@@ -272,6 +272,8 @@ public class FpsOverlay : CanvasLayer
         private readonly Sparkline _graph;
         private readonly float? _alertAbove;
         private bool _everReadable;
+        private bool _alert;
+        private string _lastText;
 
         private StatRow(HBoxContainer container, Label value, Sparkline graph, float? alertAbove)
         {
@@ -307,7 +309,7 @@ public class FpsOverlay : CanvasLayer
             var value = MakeLabel(ValueWidth, HorizontalAlignment.Right, ValueSize);
             row.AddChild(value);
 
-            var graph = new Sparkline(min, max, accent, alertAbove)
+            var graph = new Sparkline(min, max, accent)
             {
                 CustomMinimumSize = new Vector2(GraphWidth, RowHeight),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -358,11 +360,23 @@ public class FpsOverlay : CanvasLayer
                 return;
             }
 
-            _everReadable = true;
-            _container.Visible = true;
-            _value.Text = valueText;
-            if (_alertAbove is float threshold)
-                _value.AddThemeColorOverride("font_color", v >= threshold ? AlertLine : TextColor);
+            if (!_everReadable)
+            {
+                _everReadable = true;
+                _container.Visible = true;
+            }
+            if (_lastText != valueText)
+            {
+                _lastText = valueText;
+                _value.Text = valueText;
+            }
+            bool alert = _alertAbove is float threshold && v >= threshold;
+            if (_alert != alert)
+            {
+                _alert = alert;
+                _value.AddThemeColorOverride("font_color", alert ? AlertLine : TextColor);
+                _graph.SetAlert(alert);
+            }
             _graph.Push(v);
         }
     }
@@ -378,16 +392,16 @@ public class FpsOverlay : CanvasLayer
         private readonly float _min;
         private readonly float _max;
         private readonly Color _accent;
-        private readonly float? _alertAbove;
+        private readonly Vector2[] _points = new Vector2[HistoryLength + 2];
+        private Vector2 _lastSize;
         private int _count;
         private int _head;
 
-        public Sparkline(float min, float max, Color accent, float? alertAbove)
+        public Sparkline(float min, float max, Color accent)
         {
             _min = min;
             _max = max;
             _accent = accent;
-            _alertAbove = alertAbove;
 
             // Drawn back to front: the reference line, the filled area, then the
             // trace. A bare 2px line read as a scribble; the fill gives the shape
@@ -412,14 +426,14 @@ public class FpsOverlay : CanvasLayer
             if (_count < HistoryLength)
                 _count++;
 
-            if (_alertAbove is float threshold)
-            {
-                var colour = value >= threshold ? AlertLine : _accent;
-                _line.DefaultColor = colour;
-                _fill.Color = new Color(colour, 0.10f);
-            }
-
             Rebuild();
+        }
+
+        public void SetAlert(bool alert)
+        {
+            var colour = alert ? AlertLine : _accent;
+            _line.DefaultColor = colour;
+            _fill.Color = new Color(colour, 0.10f);
         }
 
         private void Rebuild()
@@ -446,7 +460,7 @@ public class FpsOverlay : CanvasLayer
             float plotHeight = Math.Max(1f, size.Y - GraphInset * 2);
             int oldest = (_head - _count + HistoryLength) % HistoryLength;
 
-            var points = new Vector2[_count];
+            var points = _points.AsSpan(0, _count);
             for (int i = 0; i < _count; i++)
             {
                 float value = _samples[(oldest + i) % HistoryLength];
@@ -454,17 +468,17 @@ public class FpsOverlay : CanvasLayer
                 points[i] = new Vector2(i * stepX, top + plotHeight - normalised * plotHeight);
             }
 
-            _line.Points = points;
+            _line.SetPoints(points);
+            _points[_count] = new Vector2(points[^1].X, top + plotHeight);
+            _points[_count + 1] = new Vector2(points[0].X, top + plotHeight);
+            _fill.SetPolygon(_points.AsSpan(0, _count + 2));
 
-            // Close the trace down to the baseline to get a filled area.
-            var polygon = new Vector2[points.Length + 2];
-            points.CopyTo(polygon, 0);
-            polygon[^2] = new Vector2(points[^1].X, top + plotHeight);
-            polygon[^1] = new Vector2(points[0].X, top + plotHeight);
-            _fill.Polygon = polygon;
-
-            float midY = top + plotHeight * 0.5f;
-            _midline.Points = new[] { new Vector2(0, midY), new Vector2(size.X, midY) };
+            if (size != _lastSize)
+            {
+                _lastSize = size;
+                float midY = top + plotHeight * 0.5f;
+                _midline.Points = new[] { new Vector2(0, midY), new Vector2(size.X, midY) };
+            }
         }
     }
 }

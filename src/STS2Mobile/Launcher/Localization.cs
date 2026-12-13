@@ -26,12 +26,23 @@ public static class Localization
         ["VERSION_COPY"] = "버전 정보 복사",
         ["BENCH_RESULTS_TAB"] = "측정 결과",
         ["BENCH_CAPTURE_TAB"] = "화면 비교",
+        ["COMPARE_TITLE"] = "옵션 비교",
+        ["COMPARE_INFO"] =
+            "옵션이 드러나는 실제 카드·전투 효과·상점 장면을 자동으로 그려 캡처합니다. 완료하면 웹 비교 화면이 열립니다. 원본 픽셀 크기로 확대하고 같은 위치를 나란히 비교할 수 있습니다. 테스트 중에는 화면을 조작하지 마세요. 기존 벤치 결과와 게임 저장 파일은 유지됩니다.",
+        ["COMPARE_START"] = "비교 화면 새로 만들기",
+        ["COMPARE_OPEN"] = "저장된 비교 열기",
+        ["COMPARE_OPEN_FAILED"] = "비교 페이지를 열 수 없습니다.",
+        ["COMPARE_CAPTURE"] = "비교 화면 저장 중",
+        ["COMPARE_DIFF"] = "캡처의 픽셀 차이를 계산하는 중…",
         ["BENCH_SCENE_CARDS"] = "카드",
         ["BENCH_SCENE_GEOMETRY"] = "도형",
         ["BENCH_SCENE_EFFECTS"] = "화면 효과",
         ["BENCH_SCENE_COMBAT_IDLE"] = "전투 대기",
+        ["BENCH_SCENE_COMBAT_ACTIONS"] = "전투·카드 공격",
         ["BENCH_SCENE_COMBAT_CARDS"] = "손패·카드 확대",
         ["BENCH_SCENE_COMBAT_EFFECTS"] = "전투 VFX",
+        ["BENCH_SCENE_BOSS_EFFECTS"] = "카이저 크랩·복합 효과",
+        ["BENCH_SCENE_WATERFALL_GIANT"] = "폭포 거인·증기 효과",
         ["BENCH_LOAD_GAME"] = "실제 게임 화면 준비 중…",
         ["BENCH_SCENE_MERCHANT"] = "상점 상품 진열",
         ["BENCH_SCENE_MAP"] = "지도",
@@ -44,7 +55,7 @@ public static class Localization
         ["BENCH_FIRST_VISIT"] = "이번 부팅에서 첫 진입",
         ["BENCH_REPEAT_VISIT"] = "이번 부팅에서 재진입",
         ["BENCH_LEGACY_RESULT"] =
-            "이 결과는 이전 합성 테스트입니다. 실제 전투 측정과 비교하지 마세요.",
+            "이 결과는 이전 측정 방식입니다. 새 벤치마크 결과와 직접 비교하지 마세요.",
         ["BENCH_FRAME_TIMES"] = "프레임 평균 / p95 / p99",
         ["BENCH_RESULTS_HELP"] =
             "같은 화면의 결과끼리 비교하세요. 진입 시간은 호출부터 첫 렌더 프레임까지이며 전투는 손패 준비도 기다립니다. 방 전환에는 게임의 페이드가 포함됩니다. 첫 진입은 이번 부팅 기준이며 디스크·셰이더 캐시 삭제를 의미하지 않습니다. 배터리 소비량은 측정하지 않습니다.",
@@ -54,6 +65,11 @@ public static class Localization
         ["BENCH_CANCELLED"] = "중단됐습니다. 완료한 항목의 결과는 보관했습니다.",
         ["BENCH_INTERRUPTED"] =
             "이전 테스트가 끊겼습니다. 완료한 결과를 확인하거나 다시 시작할 수 있습니다.",
+        ["ENGINE_BENCH_TITLE"] = "엔진 벤치마크",
+        ["ENGINE_BENCH_START"] = "장면 측정 시작",
+        ["ENGINE_BENCH_MINIMUM"] = "최저 FPS / 최장 프레임",
+        ["ENGINE_BENCH_INFO"] =
+            $"일반 전투·카이저 크랩·폭포 거인에서 고정 덱으로 최대 {RenderBenchmarkCase.CombatTurnLimit}턴 또는 전투 종료까지 진행합니다. 카드 사용, 턴 종료, 구체 발동, 적 공격·피격과 다음 손패 뽑기를 실제 게임 흐름으로 측정합니다. 원래 게임 체력을 사용하며 시작 체력과 최대 에너지는 결과에 기록합니다. 같은 화질 설정을 적용하고 FPS 제한·네이티브 페이싱을 해제하며 Mailbox 표시 방식을 요청합니다. 실제 VSync와 주사율도 기록합니다. 캡처·준비·예열은 제외하고 측정 중 끊김은 포함합니다. 종료 후 원래 설정으로 복귀합니다.",
         ["BENCH_TITLE"] = "렌더링 벤치마크",
         ["BENCH_INFO"] =
             "실제 전투·손패와 카드 확대·공격 VFX·상점·지도·덱 화면을 자동 비교합니다. 화면 전환과 로딩, 앱 시작 시간도 기록합니다. 고정 시드의 테스트 런과 진행도는 메모리에 분리합니다. 재시작은 자동입니다. 테스트 중에는 조작하거나 화면을 접지 말아 주세요. 완료 후 원래 설정으로 돌아옵니다.",
@@ -73,11 +89,9 @@ public static class Localization
         ["GRAPHICS_PRESET_BATTERY"] = "절전",
         ["GRAPHICS_PRESET_CUSTOM"] = "사용자 설정",
         ["GRAPHICS_PRESET_INFO"] =
-            "게임 기본값은 화질 옵션을 원래 설정으로 되돌립니다. 화질 우선은 윤곽선과 텍스처 품질을 높이고, 균형은 해상도와 효과를 일부 줄입니다. 절전은 해상도를 낮추고 흐림·왜곡·배경 입자를 끕니다.\n\n프레임 제한, 성능 표시, 셰이더 예열, 프레임 페이싱은 유지됩니다. 절전과 함께 FPS를 낮추면 그리는 횟수도 줄일 수 있습니다. 실험적인 카드 직접 그리기는 프리셋에서 사용하지 않습니다. 다음 시작부터 적용됩니다.",
+            "게임 기본값은 모바일 화질 옵션을 원래 설정으로 되돌립니다. 화질 우선은 텍스처 품질을 높이고, 균형은 해상도를 줄입니다. 절전은 해상도를 낮추고 방사형 흐림을 끕니다.\n\n인게임의 FPS 제한·MSAA와 성능 표시, 셰이더 예열, 프레임 페이싱은 유지됩니다. 절전과 함께 인게임 FPS를 낮추면 그리는 횟수도 줄일 수 있습니다. 실험적인 카드 직접 그리기는 프리셋에서 사용하지 않습니다. 다음 시작부터 적용됩니다.",
         ["GRAPHICS_RESOLUTION_INFO"] =
             "화면을 그리는 내부 해상도입니다. 낮출수록 처리할 픽셀이 줄어 GPU 부하를 낮출 수 있지만, 카드와 글자도 흐려질 수 있습니다.\n\n화면 배치와 터치 좌표는 유지됩니다. 다음 시작부터 적용됩니다.",
-        ["GRAPHICS_MSAA_INFO"] =
-            "도형의 가장자리를 여러 번 샘플링하여 계단 모양을 줄입니다. 높을수록 GPU 작업과 메모리 사용이 늘 수 있으며, 모든 이미지나 글자가 개선되는 것은 아닙니다.\n\n게임 기본값은 게임 설정을 따릅니다. 다음 시작부터 적용되고, 변경하면 셰이더를 다시 예열합니다.",
         ["GRAPHICS_HDR_INFO"] =
             "2D 화면을 더 넓은 색 범위로 계산합니다. 일부 빛과 색 효과 표현에 도움이 되지만 렌더 버퍼의 메모리와 대역폭 사용이 늘 수 있습니다. 휴대폰 화면의 HDR 출력 기능을 켜는 옵션은 아닙니다.\n\n다음 시작부터 적용되고, 변경하면 셰이더를 다시 예열합니다.",
         ["GRAPHICS_FILTER_INFO"] =
@@ -85,7 +99,7 @@ public static class Localization
         ["GRAPHICS_CARD_COMPOSITION_INFO"] =
             "원본은 게임의 카드 초상화 합성 방식을 유지합니다. 직접 그리기는 일반 카드의 중간 합성 단계를 줄이는 실험 옵션입니다. 별도 마스크가 필요한 카드는 원본 합성을 유지합니다.\n\n그림이나 효과가 이상하면 원본을 사용하세요. 다음 시작부터 적용됩니다.",
         ["GRAPHICS_RADIAL_BLUR_INFO"] =
-            "특정 효과에서 화면을 방사형으로 흐리게 만드는 처리입니다. 낮음은 샘플 수를 줄이고, 끄기는 해당 흐림 처리와 화면 복사를 생략합니다. 효과가 나타나는 순간에만 차이가 납니다.\n\n다음 시작부터 적용됩니다.",
+            "특정 효과에서 화면을 방사형으로 흐리게 만드는 처리입니다. 끄기는 해당 흐림 처리와 화면 복사를 생략합니다. 효과가 나타나는 순간에만 차이가 납니다.\n\n다음 시작부터 적용됩니다.",
         ["GRAPHICS_DISTORTION_INFO"] =
             "화면 전체를 읽어 흔들거나 굴절시키는 일부 효과를 표시합니다. 끄면 해당 효과를 숨겨 관련 렌더 작업을 줄일 수 있습니다. 모든 애니메이션이나 화면 흔들기를 끄지는 않습니다.\n\n다음 시작부터 적용됩니다.",
         ["GRAPHICS_PARTICLES_INFO"] =
@@ -94,8 +108,6 @@ public static class Localization
             "게임 시작 시 셰이더를 미리 준비하여 처음 효과가 나올 때의 끊김을 줄이려는 옵션입니다. 처음 준비하는 실행은 더 오래 걸리며, 완료된 예열은 다음 실행에서 생략합니다.\n\n끄면 사전 예열을 건너뜁니다. 아래의 다시 예열 버튼은 다음 시작에 준비를 다시 하도록 예약합니다.",
         ["GRAPHICS_PACING_INFO"] =
             "Android에서 프레임을 화면에 내보내는 간격을 조절합니다. 자동 FPS는 엔진이 간격을 조절하고, 자동 FPS + 파이프라인은 프레임 준비 방식도 조절합니다. 선택한 FPS 유지는 자동 간격 조절을 끕니다.\n\n위의 FPS 제한과는 별개이며, 이 옵션만으로 FPS나 배터리 개선을 보장하지 않습니다. 변경 후 시작을 누르면 앱을 재시작하여 적용합니다.",
-        ["SETTING_FRAME_LIMIT_INFO"] =
-            "초당 화면을 그리는 횟수의 상한입니다. 낮추면 CPU·GPU 작업을 줄일 수 있지만 움직임이 덜 부드러워집니다. 무제한은 이 상한을 해제하며 화면 주사율이나 프레임 페이싱에 따라 제한될 수 있습니다.\n\n기기의 성능과 발열 상태에 따라 선택한 FPS보다 낮게 나올 수 있습니다. 게임 시작 시 적용됩니다.",
         ["SETTING_FPS_OVERLAY_INFO"] =
             "게임 중 FPS와 선택한 성능 정보를 표시합니다. 끄면 표시창과 그 측정 작업을 함께 중단합니다.\n\n표시창을 끄더라도 게임의 프레임 제한과 그래픽 옵션은 유지됩니다.",
         ["SETTING_OVERLAY_CPU_INFO"] =
@@ -113,9 +125,8 @@ public static class Localization
         ["MENU_GRAPHICS"] = "그래픽",
         ["MENU_GENERAL"] = "일반",
         ["GRAPHICS_HELP"] =
-            "이 기기에만 저장됩니다. 다음 시작부터 적용되며 프레임 페이싱을 바꾸면 시작 시 앱을 재시작합니다. 해상도를 낮추면 글자도 흐려질 수 있습니다.",
+            "FPS 제한·VSync·MSAA는 인게임 그래픽 설정에서 조절합니다. 여기의 모바일 옵션은 이 기기에 저장하고 다음 게임 시작부터 적용합니다. 프레임 페이싱 변경은 앱을 다시 시작합니다.",
         ["GRAPHICS_RESOLUTION"] = "렌더 해상도",
-        ["GRAPHICS_MSAA"] = "윤곽선 품질 (MSAA)",
         ["GRAPHICS_HDR"] = "HDR 2D",
         ["GRAPHICS_FILTER"] = "텍스처 필터링",
         ["GRAPHICS_CARD_COMPOSITION"] = "카드 초상화 합성",
@@ -152,8 +163,6 @@ public static class Localization
         ["SETTING_AUTO_SYNC"] = "자동 동기화",
         ["SETTING_BETA_CHANNEL"] = "베타 채널",
         ["SETTING_FPS_OVERLAY"] = "성능 표시",
-        ["SETTING_FRAME_LIMIT"] = "프레임 제한 (FPS)",
-        ["FRAME_LIMIT_UNLIMITED"] = "무제한",
         ["SETTING_OVERLAY_CPU"] = "성능 표시 · CPU",
         ["SETTING_OVERLAY_GPU"] = "성능 표시 · GPU",
         ["SETTING_OVERLAY_TEMP"] = "성능 표시 · 온도",
@@ -193,6 +202,7 @@ public static class Localization
         ["UPDATE_UP_TO_DATE"] = "최신 버전입니다",
         ["DOWNLOAD_GAME_FILES"] = "게임 파일 받기",
         ["DOWNLOAD_IN_PROGRESS"] = "게임 파일 다운로드 중",
+        ["QUIT_CLOUD_PENDING"] = "클라우드 저장 중입니다. 잠시 후 다시 종료해 주세요.",
         ["QUIT_CONFIRM"] = "정말 종료하시겠습니까?",
         ["STATE_ON"] = "켬",
         ["STATE_OFF"] = "끔",
@@ -218,12 +228,23 @@ public static class Localization
         ["VERSION_COPY"] = "Copy version information",
         ["BENCH_RESULTS_TAB"] = "Results",
         ["BENCH_CAPTURE_TAB"] = "Visual comparison",
+        ["COMPARE_TITLE"] = "Compare graphics options",
+        ["COMPARE_INFO"] =
+            "Automatically renders and captures actual cards, combat effects and merchant scenes where options are visible. A web comparison page opens when complete, with native pixel zoom and synchronized side-by-side views. Leave the screen untouched during capture. Existing benchmark results and game saves are preserved.",
+        ["COMPARE_START"] = "Create new comparison captures",
+        ["COMPARE_OPEN"] = "Open saved comparison",
+        ["COMPARE_OPEN_FAILED"] = "Could not open comparison page.",
+        ["COMPARE_CAPTURE"] = "Saving comparison captures",
+        ["COMPARE_DIFF"] = "Calculating pixel differences…",
         ["BENCH_SCENE_CARDS"] = "Cards",
         ["BENCH_SCENE_GEOMETRY"] = "Geometry",
         ["BENCH_SCENE_EFFECTS"] = "Screen effects",
         ["BENCH_SCENE_COMBAT_IDLE"] = "Combat idle",
+        ["BENCH_SCENE_COMBAT_ACTIONS"] = "Combat card attacks",
         ["BENCH_SCENE_COMBAT_CARDS"] = "Hand and card focus",
         ["BENCH_SCENE_COMBAT_EFFECTS"] = "Combat VFX",
+        ["BENCH_SCENE_BOSS_EFFECTS"] = "Kaiser Crab · overlapping effects",
+        ["BENCH_SCENE_WATERFALL_GIANT"] = "Waterfall Giant · steam effects",
         ["BENCH_LOAD_GAME"] = "Preparing actual game screen…",
         ["BENCH_SCENE_MERCHANT"] = "Merchant inventory",
         ["BENCH_SCENE_MAP"] = "Map",
@@ -236,7 +257,7 @@ public static class Localization
         ["BENCH_FIRST_VISIT"] = "First operation this boot",
         ["BENCH_REPEAT_VISIT"] = "Repeated operation this boot",
         ["BENCH_LEGACY_RESULT"] =
-            "These are legacy synthetic results. Do not compare with actual combat measurements.",
+            "These results use an older measurement protocol. Do not compare directly with the new benchmark.",
         ["BENCH_FRAME_TIMES"] = "Frame mean / p95 / p99",
         ["BENCH_RESULTS_HELP"] =
             "Compare within the same screen. Entry timing ends at the first rendered frame; combat also waits for its hand. Room transitions include game fades. First operation refers to this boot, not cleared disk or shader caches. Battery consumption is not measured.",
@@ -246,6 +267,11 @@ public static class Localization
         ["BENCH_CANCELLED"] = "Cancelled. Completed results were preserved.",
         ["BENCH_INTERRUPTED"] =
             "The previous test was interrupted. View completed results or start again.",
+        ["ENGINE_BENCH_TITLE"] = "Engine benchmark",
+        ["ENGINE_BENCH_START"] = "Start scene measurement",
+        ["ENGINE_BENCH_MINIMUM"] = "Minimum FPS / worst frame",
+        ["ENGINE_BENCH_INFO"] =
+            $"Play a fixed deck in ordinary combat, Kaiser Crab and Waterfall Giant for up to {RenderBenchmarkCase.CombatTurnLimit} turns or combat end. Measure card actions, end turn, orbs, enemy attacks, hits and the next hand through normal game flow. Game-default health is used; initial health and fixture max energy are reported. Identical visuals are enforced; FPS cap and native pacing are disabled, and Mailbox presentation is requested. Actual VSync and refresh rate are reported. No captures; setup and warmup are excluded, measured stalls are retained. Your settings are restored afterward.",
         ["BENCH_TITLE"] = "Rendering benchmark",
         ["BENCH_INFO"] =
             "Automatically compares actual combat, focused cards, attack VFX, merchant inventory, map and deck screens. Records transitions, loading and app startup. Fixed-seed test saves stay in memory. Restarts are automatic. Leave the app untouched and do not resize the screen. Your settings are restored at the end.",
@@ -265,11 +291,9 @@ public static class Localization
         ["GRAPHICS_PRESET_BATTERY"] = "Power saving",
         ["GRAPHICS_PRESET_CUSTOM"] = "Custom",
         ["GRAPHICS_PRESET_INFO"] =
-            "Game default restores the original visual settings. Quality improves edge and texture quality. Balanced reduces resolution and some effects. Power saving lowers resolution and disables radial blur, screen distortion and background particles.\n\nFPS limit, performance overlay, shader warmup and frame pacing stay unchanged. Lower the FPS limit as well to draw fewer frames. Presets keep experimental direct card rendering off. Applies on the next game launch.",
+            "Game default restores mobile visual options. Quality raises texture quality; Balanced reduces resolution; Battery lowers resolution and disables radial blur.\n\nIn-game FPS and MSAA, performance display, shader warmup and frame pacing stay unchanged. Lower FPS in the game's settings to draw fewer frames. Presets keep original card portraits. Applies on the next launch.",
         ["GRAPHICS_RESOLUTION_INFO"] =
             "Controls the internal rendering resolution. Lower values reduce the pixels processed by the GPU, but cards and text can look softer.\n\nLayout and touch coordinates stay unchanged. Applies on the next game launch.",
-        ["GRAPHICS_MSAA_INFO"] =
-            "Samples geometry edges to reduce jagged outlines. Higher values can increase GPU work and memory use; not every image or text label benefits.\n\nGame default follows the game setting. Applies on the next launch and schedules shader warmup when changed.",
         ["GRAPHICS_HDR_INFO"] =
             "Calculates 2D rendering with a wider color range. This can help some light and color effects, but may increase render-buffer memory and bandwidth use. It does not enable HDR output on the phone display.\n\nApplies on the next launch and schedules shader warmup when changed.",
         ["GRAPHICS_FILTER_INFO"] =
@@ -277,7 +301,7 @@ public static class Localization
         ["GRAPHICS_CARD_COMPOSITION_INFO"] =
             "Original keeps the game's portrait composition. Direct rendering is experimental and skips an intermediate composition step on ordinary cards. Cards that need a separate mask keep original composition.\n\nUse Original if artwork or effects look wrong. Applies on the next launch.",
         ["GRAPHICS_RADIAL_BLUR_INFO"] =
-            "A screen blur used by certain effects. Low reduces its sample count; Off skips that blur and its screen copy. It only matters while the effect is active.\n\nApplies on the next game launch.",
+            "A screen blur used by certain effects. Off skips that blur and its screen copy. It only matters while the effect is active.\n\nApplies on the next game launch.",
         ["GRAPHICS_DISTORTION_INFO"] =
             "Displays selected effects that read and distort the screen. Off hides those effects and can reduce their rendering work. It does not disable all animations or camera shake.\n\nApplies on the next game launch.",
         ["GRAPHICS_PARTICLES_INFO"] =
@@ -286,8 +310,6 @@ public static class Localization
             "Prepares shaders during startup to reduce stutter when effects first appear. Initial preparation takes longer; completed warmup is skipped on later launches.\n\nOff skips pre-warming. The rebuild button below schedules a new warmup for the next launch.",
         ["GRAPHICS_PACING_INFO"] =
             "Controls how Android presents frames. Automatic FPS adjusts frame timing; Automatic FPS + pipeline also adjusts frame preparation. Keep selected FPS disables automatic timing adjustment.\n\nThis is separate from the FPS limit and does not guarantee a higher FPS or lower battery use. Changing it restarts the app when you press PLAY.",
-        ["SETTING_FRAME_LIMIT_INFO"] =
-            "Sets an upper limit on frames drawn per second. Lower values can reduce CPU and GPU work but make motion less smooth. Unlimited removes this cap; display refresh and frame pacing may still limit it.\n\nDevice performance and heat can keep FPS below the chosen limit. Applied when the game starts.",
         ["SETTING_FPS_OVERLAY_INFO"] =
             "Shows FPS and selected performance readings during play. Off stops both the overlay and its measurement work.\n\nThe FPS limit and graphics settings remain active.",
         ["SETTING_OVERLAY_CPU_INFO"] =
@@ -305,9 +327,8 @@ public static class Localization
         ["MENU_GRAPHICS"] = "Graphics",
         ["MENU_GENERAL"] = "General",
         ["GRAPHICS_HELP"] =
-            "Saved on this device. Applies when you next press PLAY; changing frame pacing restarts the app. Lower resolutions can blur text.",
+            "Adjust FPS, VSync and MSAA in the game graphics settings. Mobile options here are saved on this device and apply on the next launch; changing frame pacing restarts the app.",
         ["GRAPHICS_RESOLUTION"] = "Render Resolution",
-        ["GRAPHICS_MSAA"] = "Edge Quality (MSAA)",
         ["GRAPHICS_HDR"] = "HDR 2D",
         ["GRAPHICS_FILTER"] = "Texture Filtering",
         ["GRAPHICS_CARD_COMPOSITION"] = "Card Portrait Composition",
@@ -344,8 +365,6 @@ public static class Localization
         ["SETTING_AUTO_SYNC"] = "Auto Sync",
         ["SETTING_BETA_CHANNEL"] = "Beta Channel",
         ["SETTING_FPS_OVERLAY"] = "FPS Overlay",
-        ["SETTING_FRAME_LIMIT"] = "Frame Limit (FPS)",
-        ["FRAME_LIMIT_UNLIMITED"] = "Unlimited",
         ["SETTING_OVERLAY_CPU"] = "Overlay · CPU",
         ["SETTING_OVERLAY_GPU"] = "Overlay · GPU",
         ["SETTING_OVERLAY_TEMP"] = "Overlay · Temperature",
@@ -385,6 +404,7 @@ public static class Localization
         ["UPDATE_UP_TO_DATE"] = "Up to date",
         ["DOWNLOAD_GAME_FILES"] = "Download game files",
         ["DOWNLOAD_IN_PROGRESS"] = "Downloading game files",
+        ["QUIT_CLOUD_PENDING"] = "Cloud saves are pending. Please try quitting again shortly.",
         ["QUIT_CONFIRM"] = "Are you sure you want to quit?",
         ["STATE_ON"] = "ON",
         ["STATE_OFF"] = "OFF",

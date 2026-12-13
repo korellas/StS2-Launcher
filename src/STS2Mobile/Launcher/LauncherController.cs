@@ -16,6 +16,7 @@ public class LauncherController : IDisposable
     private readonly Action<Action> _runOnMainThread;
     private volatile bool _checkingForUpdates;
     private volatile bool _installingAppUpdate;
+    private bool _installedByMinkStore;
     private string _pendingAppUpdateUrl;
     private string _pendingAppUpdateVersion;
     private string _downloadedApkPath;
@@ -51,7 +52,6 @@ public class LauncherController : IDisposable
                     p.DownloadedBytes
                 );
                 _view.Download.SetCurrentFile(p.CurrentFile);
-                _view.AppendLog(p.CurrentFile);
             });
         _model.DownloadLogReceived += msg => _runOnMainThread(() => _view.AppendLog(msg));
         _model.DownloadCompleted += () =>
@@ -116,12 +116,12 @@ public class LauncherController : IDisposable
         _view.Code.CodeSubmitted += OnCodeSubmitPressed;
         _view.Download.DownloadRequested += OnDownloadPressed;
         _view.Actions.LaunchPressed += OnLaunchPressed;
+        _view.QuitRequested += OnQuitRequested;
         _view.Actions.RetryPressed += OnRetryPressed;
         _view.Actions.LocalBackupToggled += OnLocalBackupToggled;
         _view.Actions.CloudSyncToggled += OnCloudSyncToggled;
         _view.Actions.BetaChannelToggled += OnBetaChannelToggled;
         _view.Actions.FpsOverlayToggled += OnFpsOverlayToggled;
-        _view.Actions.FrameLimitChanged += OnFrameLimitChanged;
         _view.Actions.OverlayRowToggled += OnOverlayRowToggled;
         _view.Actions.CloudPushPressed += OnCloudPushPressed;
         _view.Actions.CloudPullPressed += OnCloudPullPressed;
@@ -147,10 +147,6 @@ public class LauncherController : IDisposable
         _view.Actions.SetFpsOverlayChecked(fpsOverlayPref);
         LauncherPatches.SetFpsOverlayEnabled(fpsOverlayPref);
 
-        var frameLimitPref = LauncherModel.LoadFrameLimitPref();
-        _view.Actions.SetFrameLimitSelected(frameLimitPref);
-        SettingsPatches.SetFrameLimit(frameLimitPref);
-
         foreach (var row in new[] { "cpu", "gpu", "temp" })
         {
             var enabled = LauncherModel.LoadOverlayRowPref(row);
@@ -163,14 +159,23 @@ public class LauncherController : IDisposable
 
         // Lazy, non-blocking APK update check. Runs in the background and only
         // updates the version label — PLAY/LAUNCH is never gated on this task.
-        _ = AutoCheckAppUpdateAsync();
+        _installedByMinkStore =
+            LauncherModel.GetGodotApp()?.Call("installedByMinkStore").AsBool() == true;
+        if (_installedByMinkStore)
+            _view.SetVersionStatus($"v{AppUpdateChecker.GetInstalledVersion()} · Mink Store");
+        else
+            _ = AutoCheckAppUpdateAsync();
 
-        // Lazy, non-blocking Steam community news fetch. Same pattern: failures
-        // collapse the section to "(news unavailable)" and never block launch.
-        _ = AutoFetchSteamNewsAsync();
+        _view.NewsOpened += OnNewsOpened;
     }
 
-    private async Task AutoFetchSteamNewsAsync()
+    private void OnNewsOpened()
+    {
+        _view.NewsOpened -= OnNewsOpened;
+        _ = FetchSteamNewsAsync();
+    }
+
+    private async Task FetchSteamNewsAsync()
     {
         try
         {
@@ -385,7 +390,7 @@ public class LauncherController : IDisposable
         _view.Actions.SetUpdateButtonText("Checking...");
 
         // Check for launcher (APK) updates from GitHub in parallel with game file updates.
-        var appUpdateTask = CheckAppUpdateAsync();
+        var appUpdateTask = _installedByMinkStore ? Task.CompletedTask : CheckAppUpdateAsync();
         await _model.CheckForUpdatesAsync();
         await appUpdateTask;
 
@@ -542,12 +547,6 @@ public class LauncherController : IDisposable
         LauncherPatches.SetFpsOverlayEnabled(pressed);
     }
 
-    private void OnFrameLimitChanged(int fps)
-    {
-        LauncherModel.SaveFrameLimitPref(fps);
-        SettingsPatches.SetFrameLimit(fps);
-    }
-
     private void OnBetaChannelToggled(bool pressed)
     {
         LauncherModel.SaveBetaChannelPref(pressed);
@@ -680,6 +679,24 @@ public class LauncherController : IDisposable
     }
 
     private void OnLaunchPressed() => _model.Launch();
+
+    private async void OnQuitRequested()
+    {
+        try
+        {
+            if (_model.InGameMode)
+                await CloudSyncCoordinator.FlushAsync();
+            _runOnMainThread(() => LauncherModel.GetGodotApp()?.Call("quitApp"));
+        }
+        catch (TimeoutException)
+        {
+            _runOnMainThread(() => _view.SetStatus(Localization.Tr("QUIT_CLOUD_PENDING")));
+        }
+        catch (Exception ex)
+        {
+            PatchHelper.Log($"[Launcher] quit failed: {ex.Message}");
+        }
+    }
 
     private void OnPatchLog(string msg)
     {

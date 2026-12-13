@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Nodes;
@@ -38,10 +39,7 @@ public static class GraphicsPatches
                 harmony,
                 msaaType,
                 "OnIndexChanged",
-                postfix: PatchHelper.Method(
-                    typeof(GraphicsPatches),
-                    nameof(GraphicsPreferencesPostfix)
-                )
+                postfix: PatchHelper.Method(typeof(GraphicsPatches), nameof(MsaaChangedPostfix))
             );
         var cardType = assembly.GetType("MegaCrit.Sts2.Core.Nodes.Cards.NCard");
         if (cardType != null)
@@ -74,6 +72,19 @@ public static class GraphicsPatches
     public static void GraphicsPreferencesPostfix()
     {
         _runtime?.ApplyViewportSettings();
+    }
+
+    public static void MsaaChangedPostfix()
+    {
+        GraphicsPreferencesPostfix();
+        try
+        {
+            File.Delete(Path.Combine(OS.GetUserDataDir(), "shader_warmup_version"));
+        }
+        catch (Exception ex)
+        {
+            PatchHelper.Log($"[Graphics] Could not reset warmup: {ex.Message}");
+        }
     }
 
     public static void CardReloadPostfix(object __instance)
@@ -124,7 +135,7 @@ public static class GraphicsPatches
 
     public static void ConfigureWarmupViewport(SubViewport viewport)
     {
-        int msaa = Settings.Msaa < 0 ? SaveManager.Instance.SettingsSave.Msaa : Settings.Msaa;
+        int msaa = SaveManager.Instance.SettingsSave.Msaa;
         viewport.Msaa2D = GetMsaa(msaa);
         viewport.UseHdr2D = _runtime?.GetTree().Root.UseHdr2D ?? false;
     }
@@ -134,6 +145,7 @@ public class GraphicsRuntime : Node
 {
     private Window _window;
     private bool _resizeQueued;
+    private bool _watchingEffects;
     private bool _defaultHdr;
     private Viewport.DefaultCanvasItemTextureFilter _defaultFilter;
     private const string DistortionShader =
@@ -147,12 +159,11 @@ public class GraphicsRuntime : Node
         _defaultHdr = _window.UseHdr2D;
         _defaultFilter = _window.CanvasItemDefaultTextureFilter;
         _window.SizeChanged += QueueRenderResize;
-        GetTree().NodeAdded += OnNodeAdded;
         TreeExiting += OnExitTree;
         ApplyViewportSettings();
         QueueRenderResize();
         PatchHelper.Log(
-            $"[Graphics] Scale={GraphicsPatches.Settings.RenderScale}%, MSAA={GraphicsPatches.Settings.Msaa}, HDR={GraphicsPatches.Settings.Hdr}, pacing={GraphicsPatches.Settings.FramePacing}"
+            $"[Graphics] Scale={GraphicsPatches.Settings.RenderScale}%, MSAA={_window.Msaa2D}, HDR={GraphicsPatches.Settings.Hdr}, pacing={GraphicsPatches.Settings.FramePacing}"
         );
         PatchHelper.Log(
             $"[Graphics] Native pacing enabled={ProjectSettings.GetSettingWithOverride("display/window/frame_pacing/android/enable_frame_pacing")}, mode={ProjectSettings.GetSettingWithOverride("display/window/frame_pacing/android/swappy_mode")}"
@@ -162,13 +173,23 @@ public class GraphicsRuntime : Node
     private void OnExitTree()
     {
         _window.SizeChanged -= QueueRenderResize;
-        GetTree().NodeAdded -= OnNodeAdded;
+        if (_watchingEffects)
+            GetTree().NodeAdded -= OnNodeAdded;
     }
 
     public void ApplyViewportSettings()
     {
         var settings = GraphicsPatches.Settings;
-        int msaa = settings.Msaa < 0 ? SaveManager.Instance.SettingsSave.Msaa : settings.Msaa;
+        bool watch = !settings.ScreenDistortion || settings.BackgroundParticles != 100;
+        if (watch != _watchingEffects)
+        {
+            if (watch)
+                GetTree().NodeAdded += OnNodeAdded;
+            else
+                GetTree().NodeAdded -= OnNodeAdded;
+            _watchingEffects = watch;
+        }
+        int msaa = SaveManager.Instance.SettingsSave.Msaa;
         _window.Msaa2D = GraphicsPatches.GetMsaa(msaa);
         _window.UseHdr2D = settings.Hdr < 0 ? _defaultHdr : settings.Hdr == 1;
         var filter = settings.TextureFilter switch
@@ -205,7 +226,8 @@ public class GraphicsRuntime : Node
         _resizeQueued = false;
         if (!IsInsideTree())
             return;
-        var size = _window.Size;
+        var stretch = _window.GetStretchTransform();
+        var size = _window.GetVisibleRect().Size * stretch.Scale;
         if (size.X <= 0 || size.Y <= 0)
             return;
         float scale = GraphicsPatches.Settings.RenderScale / 100f;
@@ -213,12 +235,12 @@ public class GraphicsRuntime : Node
         int height = Math.Max(2, (int)Math.Round(size.Y * scale));
         var ratio = new Vector2((float)width / size.X, (float)height / size.Y);
         var viewport = _window.GetViewportRid();
-        // Keep Window's logical size and input transform intact. Only the render
-        // server target and its drawing transform shrink; presentation upscales.
+        // Window already applies letterbox margins when presenting the viewport.
+        // Scale its render area and canvas transform without adding those margins again.
         RenderingServer.ViewportSetSize(viewport, width, height);
         RenderingServer.ViewportSetGlobalCanvasTransform(
             viewport,
-            _window.GetFinalTransform().Scaled(ratio)
+            (stretch * _window.GlobalCanvasTransform).Scaled(ratio)
         );
         PatchHelper.Log(
             $"[Graphics] Render target={width}x{height}, layout={_window.GetVisibleRect().Size}"
@@ -227,9 +249,12 @@ public class GraphicsRuntime : Node
 
     private void OnNodeAdded(Node node)
     {
+        var settings = GraphicsPatches.Settings;
         bool backgroundParticle =
-            node is GpuParticles2D or CpuParticles2D && IsCombatBackground(node);
-        bool distortion = IsScreenDistortion(node);
+            settings.BackgroundParticles != 100
+            && node is GpuParticles2D or CpuParticles2D
+            && IsCombatBackground(node);
+        bool distortion = !settings.ScreenDistortion && IsScreenDistortion(node);
         if (!backgroundParticle && !distortion)
             return;
         if (node.IsNodeReady())

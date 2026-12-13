@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -44,10 +45,11 @@ public class DepotDownloader : IDisposable
     private readonly string _shaderWarmupMarker;
     private readonly Client _cdnClient;
     private readonly DownloadProgress _progress = new();
+    private long _lastProgressMs;
 
     private IReadOnlyList<Server> _servers;
     private int _serverIndex;
-    private readonly Dictionary<(uint, string), string> _cdnAuthTokens = new();
+    private readonly ConcurrentDictionary<(uint, string), string> _cdnAuthTokens = new();
     private readonly Dictionary<uint, (ulong Code, DateTime Expiry)> _manifestRequestCodes = new();
     private readonly Dictionary<
         uint,
@@ -567,7 +569,8 @@ public class DepotDownloader : IDisposable
         _progress.CompletedFiles = 0;
         _progress.TotalBytes = filesToDownload.Sum(f => (long)f.TotalSize);
         _progress.DownloadedBytes = 0;
-        ReportProgress();
+        _progress.CurrentFile = null;
+        ReportProgress(force: true);
 
         if (filesToDownload.Count == 0)
         {
@@ -594,8 +597,7 @@ public class DepotDownloader : IDisposable
                             try
                             {
                                 await DownloadFileAsync(file, depotId, depotKey, ct);
-                                Interlocked.Increment(ref _progress.CompletedFiles);
-                                ReportProgress();
+                                ReportProgress(fileCompleted: true);
                             }
                             finally
                             {
@@ -622,8 +624,8 @@ public class DepotDownloader : IDisposable
     )
     {
         var fileName = file.FileName.Replace('\\', '/');
-        _progress.CurrentFile = fileName;
-        ReportProgress();
+        LogMessage?.Invoke(fileName);
+        ReportProgress(fileName: fileName);
 
         if (file.Flags.HasFlag(EDepotFileFlag.Directory))
         {
@@ -640,8 +642,7 @@ public class DepotDownloader : IDisposable
         // would miss corruption from interrupted writes (SetLength pre-allocates).
         if (File.Exists(filePath) && VerifyFileHash(filePath, file))
         {
-            Interlocked.Add(ref _progress.DownloadedBytes, (long)file.TotalSize);
-            ReportProgress();
+            ReportProgress(bytes: (long)file.TotalSize);
             return;
         }
 
@@ -651,11 +652,13 @@ public class DepotDownloader : IDisposable
 
         using (var fs = File.Create(tempPath))
         {
+            byte[] buffer = Array.Empty<byte>();
             foreach (var chunk in file.Chunks.OrderBy(c => c.Offset))
             {
                 ct.ThrowIfCancellationRequested();
 
-                var buffer = new byte[chunk.UncompressedLength];
+                if (buffer.Length < chunk.UncompressedLength)
+                    buffer = new byte[chunk.UncompressedLength];
                 int written = 0;
 
                 for (int attempt = 0; attempt < MaxRetries; attempt++)
@@ -735,8 +738,7 @@ public class DepotDownloader : IDisposable
                 fs.Seek((long)chunk.Offset, SeekOrigin.Begin);
                 fs.Write(buffer, 0, written);
 
-                Interlocked.Add(ref _progress.DownloadedBytes, written);
-                ReportProgress();
+                ReportProgress(bytes: written, fileName: fileName);
             }
         }
 
@@ -893,9 +895,44 @@ public class DepotDownloader : IDisposable
         LogMessage?.Invoke(msg);
     }
 
-    private void ReportProgress()
+    private void ReportProgress(
+        long bytes = 0,
+        string fileName = null,
+        bool fileCompleted = false,
+        bool force = false
+    )
     {
-        ProgressChanged?.Invoke(_progress);
+        // Workers share counters, but the UI reads each notification later on the main thread.
+        lock (_progress)
+        {
+            _progress.DownloadedBytes += bytes;
+            if (fileName != null)
+            {
+                force |= _progress.CurrentFile == null;
+                _progress.CurrentFile = fileName;
+            }
+            if (fileCompleted)
+                _progress.CompletedFiles++;
+
+            long now = Environment.TickCount64;
+            if (
+                !force
+                && _progress.CompletedFiles < _progress.TotalFiles
+                && now - _lastProgressMs < 100
+            )
+                return;
+            _lastProgressMs = now;
+            ProgressChanged?.Invoke(
+                new DownloadProgress
+                {
+                    TotalBytes = _progress.TotalBytes,
+                    DownloadedBytes = _progress.DownloadedBytes,
+                    TotalFiles = _progress.TotalFiles,
+                    CompletedFiles = _progress.CompletedFiles,
+                    CurrentFile = _progress.CurrentFile,
+                }
+            );
+        }
     }
 
     private static string FormatSize(long bytes)

@@ -19,11 +19,10 @@ public static class CloudCompression
             entryStream.Write(raw, 0, raw.Length);
         }
 
-        var zipped = ms.ToArray();
-        if (zipped.Length >= raw.Length)
+        if (ms.Length >= raw.Length)
             return (raw, false);
 
-        return (zipped, true);
+        return (ms.ToArray(), true);
     }
 
     public static byte[] Decompress(byte[] zipData)

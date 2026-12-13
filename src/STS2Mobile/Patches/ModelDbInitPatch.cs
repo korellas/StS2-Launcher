@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
@@ -220,6 +221,19 @@ public static class ModelDbInitPatch
         else
         {
             PatchHelper.Log($"All {successCount} model types registered successfully");
+        }
+
+        // Older game DLLs otherwise build this reflection cache during the first save.
+        var savedPropertiesCache = typeof(ModelDb).Assembly.GetType(
+            "MegaCrit.Sts2.Core.Saves.Runs.SavedPropertiesTypeCache"
+        );
+        if (savedPropertiesCache != null)
+        {
+            var started = Stopwatch.GetTimestamp();
+            RuntimeHelpers.RunClassConstructor(savedPropertiesCache.TypeHandle);
+            PatchHelper.Log(
+                $"[ModelDb] Saved-property cache initialized during loading in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms"
+            );
         }
 
         return false;

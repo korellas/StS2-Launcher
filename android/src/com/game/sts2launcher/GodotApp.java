@@ -151,6 +151,10 @@ public class GodotApp extends GodotActivity {
 		extractAssetFile("google-translate-attribution.png", "google-translate-attribution.png");
 
 		super.onCreate(savedInstanceState);
+		if (versionChanged && !extractionFailed) {
+			getSharedPreferences("sts2mobile", MODE_PRIVATE).edit()
+					.putInt("installed_version_code", BuildConfig.VERSION_CODE).apply();
+		}
 	}
 
 	public void setLanDiscoveryActive(boolean active) {
@@ -181,9 +185,8 @@ public class GodotApp extends GodotActivity {
 		}
 	}
 
-	// Whether this launch is the first on a newly installed APK. Read once and
-	// cached: isNewVersion() records the new code, so a second call returns false.
 	private boolean versionChanged;
+	private boolean extractionFailed;
 
 	// Counts process starts. Android kills backgrounded apps under memory
 	// pressure, and from inside there is no way to tell that from a bug except by
@@ -209,7 +212,6 @@ public class GodotApp extends GodotActivity {
 			return false;
 		}
 		Log.i(TAG, "Version changed: " + lastVersion + " -> " + currentVersion);
-		prefs.edit().putInt("installed_version_code", currentVersion).apply();
 		return true;
 	}
 
@@ -232,13 +234,16 @@ public class GodotApp extends GodotActivity {
 			String[] bclFiles = getAssets().list("dotnet_bcl");
 			if (bclFiles != null) {
 				int count = 0;
+				String[] existing = versionChanged ? null : destDir.list();
+				Set<String> installed = existing == null ? new HashSet<>() : new HashSet<>(Arrays.asList(existing));
+				byte[] buf = null;
 				for (String name : bclFiles) {
-					if (!versionChanged && new File(destDir, name).exists()) {
+					if (installed.contains(name)) {
 						continue;
 					}
 					try (InputStream in = getAssets().open("dotnet_bcl/" + name);
 							OutputStream out = new FileOutputStream(new File(destDir, name))) {
-						byte[] buf = new byte[8192];
+						if (buf == null) buf = new byte[8192];
 						int len;
 						while ((len = in.read(buf)) > 0) {
 							out.write(buf, 0, len);
@@ -250,7 +255,9 @@ public class GodotApp extends GodotActivity {
 				bclNames.addAll(Arrays.asList(bclFiles));
 			}
 		} catch (IOException e) {
+			extractionFailed = true;
 			Log.e(TAG, "Failed to copy BCL assemblies", e);
+			return;
 		}
 
 		// The depot ships desktop CoreCLR builds of the BCL alongside the game's own
@@ -369,6 +376,7 @@ public class GodotApp extends GodotActivity {
 				out.write(buf, 0, len);
 			}
 		} catch (IOException e) {
+			extractionFailed = true;
 			Log.w(TAG, "Failed to extract " + assetPath, e);
 		}
 	}
@@ -412,7 +420,7 @@ public class GodotApp extends GodotActivity {
 
 	private String extractBootstrapPck() {
 		File dest = new File(getFilesDir(), "bootstrap.pck");
-		if (dest.exists()) {
+		if (dest.exists() && !versionChanged) {
 			return dest.getAbsolutePath();
 		}
 		try (InputStream in = getAssets().open("bootstrap.pck");
@@ -424,6 +432,7 @@ public class GodotApp extends GodotActivity {
 			}
 			return dest.getAbsolutePath();
 		} catch (IOException e) {
+			extractionFailed = true;
 			Log.e(TAG, "Failed to extract bootstrap PCK", e);
 			return null;
 		}
@@ -469,6 +478,10 @@ public class GodotApp extends GodotActivity {
 
 	public String getGameDir() {
 		return gameDir;
+	}
+
+	public boolean installedByMinkStore() {
+		return "lan.mink.appstore".equals(getPackageManager().getInstallerPackageName(getPackageName()));
 	}
 
 	public String getVersionName() {
@@ -721,6 +734,7 @@ public class GodotApp extends GodotActivity {
 	}
 
 	public int getBenchmarkPacing() { return benchmarkPacing; }
+	public boolean supportsBenchmarkTracing() { return Build.VERSION.SDK_INT >= 29; }
 	public long getProcessElapsedMs() {
 		return android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime();
 	}
@@ -784,7 +798,8 @@ public class GodotApp extends GodotActivity {
 			String overrides = new String(original, StandardCharsets.UTF_8)
 					+ "\n[display]\nwindow/frame_pacing/android/enable_frame_pacing="
 					+ (mode != -2 ? "true" : "false")
-					+ "\nwindow/frame_pacing/android/swappy_mode=" + Math.max(0, mode) + "\n";
+					+ "\nwindow/frame_pacing/android/swappy_mode=" + Math.max(0, mode)
+					+ "\n[rendering]\nrendering_device/vsync/swapchain_image_count=3\n";
 			writeAtomic(config, overrides.getBytes(StandardCharsets.UTF_8));
 			benchmarkPacing = mode;
 			Log.i(TAG, "Benchmark cold boot pacing=" + mode);
@@ -965,6 +980,23 @@ public class GodotApp extends GodotActivity {
 	// doesn't lose the launcher state by getting kicked into a browser app.
 	// Idempotent: closes any existing overlay before opening a new one.
 	public void showWebView(String url) {
+		showWebView(url, false);
+	}
+
+	public void showRenderComparison(String path) {
+		try {
+			File page = new File(path).getCanonicalFile();
+			File expected = new File(getFilesDir(), "render-comparison/index.html").getCanonicalFile();
+			if (!page.equals(expected) || !page.isFile()) {
+				throw new IllegalArgumentException("Comparison page unavailable");
+			}
+			showWebView(Uri.fromFile(page).toString(), true);
+		} catch (IOException error) {
+			throw new IllegalStateException("Could not open comparison page", error);
+		}
+	}
+
+	private void showWebView(String url, boolean localComparison) {
 		if (url == null || url.isEmpty()) {
 			return;
 		}
@@ -977,7 +1009,7 @@ public class GodotApp extends GodotActivity {
 		// is blocked in Korea along with the known workaround, and Papago has no
 		// deep link (its /website endpoint drops the parameters and redirects to
 		// the home page).
-		if (openInCustomTab(url)) {
+		if (!localComparison && openInCustomTab(url)) {
 			return;
 		}
 
@@ -1028,9 +1060,10 @@ public class GodotApp extends GodotActivity {
 					(int) (40 * density));
 			translateParams.rightMargin = (int) (12 * density);
 			topBar.addView(translateButton, translateParams);
+			if (localComparison) translateButton.setVisibility(View.GONE);
 
 			TextView urlLabel = new TextView(this);
-			urlLabel.setText(url);
+			urlLabel.setText(localComparison ? "옵션 비교" : url);
 			urlLabel.setTextColor(0xFFB0B0BA);
 			urlLabel.setSingleLine(true);
 			urlLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1057,6 +1090,7 @@ public class GodotApp extends GodotActivity {
 			WebView webView = new WebView(this);
 			WebSettings settings = webView.getSettings();
 			settings.setJavaScriptEnabled(true);
+			settings.setAllowFileAccess(localComparison);
 			settings.setDomStorageEnabled(true);
 			settings.setLoadWithOverviewMode(true);
 			settings.setUseWideViewPort(true);
@@ -1068,7 +1102,7 @@ public class GodotApp extends GodotActivity {
 				@Override
 				public void onPageFinished(WebView view, String finishedUrl) {
 					progress.setVisibility(View.GONE);
-					urlLabel.setText(finishedUrl);
+					if (!localComparison) urlLabel.setText(finishedUrl);
 				}
 
 				@Override

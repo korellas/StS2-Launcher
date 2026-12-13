@@ -29,7 +29,6 @@ public class VersionSection : VBoxContainer
         var copy = new GameMenuButton(Localization.Tr("VERSION_COPY"), scale, fontSize: 16);
         copy.Pressed += () => DisplayServer.ClipboardSet(_details);
         AddChild(copy);
-        Refresh();
     }
 
     public void Refresh()
