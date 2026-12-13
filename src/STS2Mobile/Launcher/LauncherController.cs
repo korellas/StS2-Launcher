@@ -52,7 +52,6 @@ public class LauncherController : IDisposable
                     p.DownloadedBytes
                 );
                 _view.Download.SetCurrentFile(p.CurrentFile);
-                _view.AppendLog(p.CurrentFile);
             });
         _model.DownloadLogReceived += msg => _runOnMainThread(() => _view.AppendLog(msg));
         _model.DownloadCompleted += () =>
@@ -167,12 +166,16 @@ public class LauncherController : IDisposable
         else
             _ = AutoCheckAppUpdateAsync();
 
-        // Lazy, non-blocking Steam community news fetch. Same pattern: failures
-        // collapse the section to "(news unavailable)" and never block launch.
-        _ = AutoFetchSteamNewsAsync();
+        _view.NewsOpened += OnNewsOpened;
     }
 
-    private async Task AutoFetchSteamNewsAsync()
+    private void OnNewsOpened()
+    {
+        _view.NewsOpened -= OnNewsOpened;
+        _ = FetchSteamNewsAsync();
+    }
+
+    private async Task FetchSteamNewsAsync()
     {
         try
         {

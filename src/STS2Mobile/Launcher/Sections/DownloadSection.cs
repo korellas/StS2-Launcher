@@ -111,7 +111,7 @@ public class DownloadSection : VBoxContainer
         _lastSampleMsec = now;
         _lastSampleBytes = downloadedBytes;
 
-        _speedText = delta > 0 ? $"{LauncherModel.FormatSize(delta / (long)elapsed)}/s" : "";
+        _speedText = delta > 0 ? $"{LauncherModel.FormatSize((long)(delta / elapsed))}/s" : "";
     }
 
     private void ShowProgressRows()

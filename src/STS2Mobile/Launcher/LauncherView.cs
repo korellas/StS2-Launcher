@@ -187,6 +187,7 @@ public class LauncherView
             if (article != null)
                 article.Visible = false;
             News.Visible = true;
+            NewsOpened?.Invoke();
         };
 
         parent.AddChild(newsOverlay);
@@ -411,6 +412,7 @@ public class LauncherView
         };
     }
 
+    public event Action NewsOpened;
     public event Action QuitRequested;
 
     public void ShowConfirmation(string message, Action onConfirmed)
