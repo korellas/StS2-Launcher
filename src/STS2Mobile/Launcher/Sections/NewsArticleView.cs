@@ -18,7 +18,6 @@ public class NewsArticleView : VBoxContainer
 
     private readonly StyledLabel _title;
     private readonly StyledLabel _date;
-    private readonly StyledLabel _translateStatus;
     private readonly RichTextLabel _body;
     private readonly TextureRect _googleAttribution;
     private readonly float _scale;
@@ -62,7 +61,7 @@ public class NewsArticleView : VBoxContainer
 
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        _translateButton = new GameMenuButton(TranslateActionText(), scale, fontSize: 17);
+        _translateButton = new GameMenuButton("", scale, fontSize: 17);
         _translateButton.Pressed += Translate;
         header.AddChild(_translateButton);
 
@@ -73,16 +72,6 @@ public class NewsArticleView : VBoxContainer
         );
         original.Pressed += () => OpenOriginalRequested?.Invoke(_url);
         header.AddChild(original);
-
-        // Its own line rather than a prefix on the body: the body is rewritten
-        // whenever the view toggles between original and translation, which is
-        // what kept swallowing the explanation.
-        _translateStatus = new StyledLabel("", scale, fontSize: 15, HorizontalAlignment.Left);
-        _translateStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _translateStatus.AddThemeColorOverride("font_color", new Color(0.85f, 0.66f, 0.42f));
-        _translateStatus.Text =
-            $"{Localization.Tr("NEWS_TRANSLATE")}: {_translation.Capabilities()}";
-        AddChild(_translateStatus);
 
         _title = new StyledLabel("", scale, fontSize: 30, HorizontalAlignment.Left);
         _title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -286,7 +275,6 @@ public class NewsArticleView : VBoxContainer
 
         var reason = _translation.Capabilities();
         PatchHelper.Log($"[Translate] unavailable — {reason}");
-        _translateStatus.Text = $"{Localization.Tr("NEWS_TRANSLATE_UNAVAILABLE")}: {reason}";
     }
 
     private void OnPoll()
@@ -328,24 +316,7 @@ public class NewsArticleView : VBoxContainer
             MouseFilter = MouseFilterEnum.Ignore,
         };
 
-        try
-        {
-            var path = System.IO.Path.Combine(OS.GetDataDir(), "google-translate-attribution.png");
-            if (!System.IO.File.Exists(path))
-            {
-                PatchHelper.Log($"[Translate] Google attribution asset not found at {path}");
-                return rect;
-            }
-
-            var image = new Image();
-            image.LoadPngFromBuffer(System.IO.File.ReadAllBytes(path));
-            rect.Texture = ImageTexture.CreateFromImage(image);
-        }
-        catch (Exception ex)
-        {
-            PatchHelper.Log($"[Translate] Google attribution load failed: {ex.Message}");
-        }
-
+        rect.Texture = LauncherTheme.LoadPng("google-translate-attribution.png");
         return rect;
     }
 }

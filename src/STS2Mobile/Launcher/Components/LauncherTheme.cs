@@ -78,7 +78,7 @@ public static class LauncherTheme
 
     public static Texture2D LoadKeyArt() => LoadPng("launcher_bg.png");
 
-    private static Texture2D LoadPng(string fileName)
+    internal static Texture2D LoadPng(string fileName)
     {
         try
         {
@@ -89,9 +89,8 @@ public static class LauncherTheme
                 return null;
             }
 
-            var image = new Image();
-            image.LoadPngFromBuffer(File.ReadAllBytes(path));
-            return ImageTexture.CreateFromImage(image);
+            using var image = Image.LoadFromFile(path);
+            return image == null || image.IsEmpty() ? null : ImageTexture.CreateFromImage(image);
         }
         catch (Exception ex)
         {

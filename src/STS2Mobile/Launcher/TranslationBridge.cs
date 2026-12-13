@@ -39,8 +39,6 @@ public sealed class TranslationBridge
         }
     }
 
-    // Logged once at startup: an unsupported device should be diagnosable from
-    // the console rather than looking like the feature silently doing nothing.
     public string Capabilities()
     {
         try
