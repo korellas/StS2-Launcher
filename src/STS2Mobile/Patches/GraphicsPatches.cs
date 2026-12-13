@@ -145,6 +145,7 @@ public class GraphicsRuntime : Node
 {
     private Window _window;
     private bool _resizeQueued;
+    private bool _watchingEffects;
     private bool _defaultHdr;
     private Viewport.DefaultCanvasItemTextureFilter _defaultFilter;
     private const string DistortionShader =
@@ -158,7 +159,6 @@ public class GraphicsRuntime : Node
         _defaultHdr = _window.UseHdr2D;
         _defaultFilter = _window.CanvasItemDefaultTextureFilter;
         _window.SizeChanged += QueueRenderResize;
-        GetTree().NodeAdded += OnNodeAdded;
         TreeExiting += OnExitTree;
         ApplyViewportSettings();
         QueueRenderResize();
@@ -173,12 +173,22 @@ public class GraphicsRuntime : Node
     private void OnExitTree()
     {
         _window.SizeChanged -= QueueRenderResize;
-        GetTree().NodeAdded -= OnNodeAdded;
+        if (_watchingEffects)
+            GetTree().NodeAdded -= OnNodeAdded;
     }
 
     public void ApplyViewportSettings()
     {
         var settings = GraphicsPatches.Settings;
+        bool watch = !settings.ScreenDistortion || settings.BackgroundParticles != 100;
+        if (watch != _watchingEffects)
+        {
+            if (watch)
+                GetTree().NodeAdded += OnNodeAdded;
+            else
+                GetTree().NodeAdded -= OnNodeAdded;
+            _watchingEffects = watch;
+        }
         int msaa = SaveManager.Instance.SettingsSave.Msaa;
         _window.Msaa2D = GraphicsPatches.GetMsaa(msaa);
         _window.UseHdr2D = settings.Hdr < 0 ? _defaultHdr : settings.Hdr == 1;
@@ -239,9 +249,12 @@ public class GraphicsRuntime : Node
 
     private void OnNodeAdded(Node node)
     {
+        var settings = GraphicsPatches.Settings;
         bool backgroundParticle =
-            node is GpuParticles2D or CpuParticles2D && IsCombatBackground(node);
-        bool distortion = IsScreenDistortion(node);
+            settings.BackgroundParticles != 100
+            && node is GpuParticles2D or CpuParticles2D
+            && IsCombatBackground(node);
+        bool distortion = !settings.ScreenDistortion && IsScreenDistortion(node);
         if (!backgroundParticle && !distortion)
             return;
         if (node.IsNodeReady())

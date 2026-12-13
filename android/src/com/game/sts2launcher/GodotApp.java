@@ -151,6 +151,10 @@ public class GodotApp extends GodotActivity {
 		extractAssetFile("google-translate-attribution.png", "google-translate-attribution.png");
 
 		super.onCreate(savedInstanceState);
+		if (versionChanged && !extractionFailed) {
+			getSharedPreferences("sts2mobile", MODE_PRIVATE).edit()
+					.putInt("installed_version_code", BuildConfig.VERSION_CODE).apply();
+		}
 	}
 
 	public void setLanDiscoveryActive(boolean active) {
@@ -181,9 +185,8 @@ public class GodotApp extends GodotActivity {
 		}
 	}
 
-	// Whether this launch is the first on a newly installed APK. Read once and
-	// cached: isNewVersion() records the new code, so a second call returns false.
 	private boolean versionChanged;
+	private boolean extractionFailed;
 
 	// Counts process starts. Android kills backgrounded apps under memory
 	// pressure, and from inside there is no way to tell that from a bug except by
@@ -209,7 +212,6 @@ public class GodotApp extends GodotActivity {
 			return false;
 		}
 		Log.i(TAG, "Version changed: " + lastVersion + " -> " + currentVersion);
-		prefs.edit().putInt("installed_version_code", currentVersion).apply();
 		return true;
 	}
 
@@ -232,13 +234,16 @@ public class GodotApp extends GodotActivity {
 			String[] bclFiles = getAssets().list("dotnet_bcl");
 			if (bclFiles != null) {
 				int count = 0;
+				String[] existing = versionChanged ? null : destDir.list();
+				Set<String> installed = existing == null ? new HashSet<>() : new HashSet<>(Arrays.asList(existing));
+				byte[] buf = null;
 				for (String name : bclFiles) {
-					if (!versionChanged && new File(destDir, name).exists()) {
+					if (installed.contains(name)) {
 						continue;
 					}
 					try (InputStream in = getAssets().open("dotnet_bcl/" + name);
 							OutputStream out = new FileOutputStream(new File(destDir, name))) {
-						byte[] buf = new byte[8192];
+						if (buf == null) buf = new byte[8192];
 						int len;
 						while ((len = in.read(buf)) > 0) {
 							out.write(buf, 0, len);
@@ -250,7 +255,9 @@ public class GodotApp extends GodotActivity {
 				bclNames.addAll(Arrays.asList(bclFiles));
 			}
 		} catch (IOException e) {
+			extractionFailed = true;
 			Log.e(TAG, "Failed to copy BCL assemblies", e);
+			return;
 		}
 
 		// The depot ships desktop CoreCLR builds of the BCL alongside the game's own
@@ -369,6 +376,7 @@ public class GodotApp extends GodotActivity {
 				out.write(buf, 0, len);
 			}
 		} catch (IOException e) {
+			extractionFailed = true;
 			Log.w(TAG, "Failed to extract " + assetPath, e);
 		}
 	}
@@ -424,6 +432,7 @@ public class GodotApp extends GodotActivity {
 			}
 			return dest.getAbsolutePath();
 		} catch (IOException e) {
+			extractionFailed = true;
 			Log.e(TAG, "Failed to extract bootstrap PCK", e);
 			return null;
 		}
@@ -469,6 +478,10 @@ public class GodotApp extends GodotActivity {
 
 	public String getGameDir() {
 		return gameDir;
+	}
+
+	public boolean installedByMinkStore() {
+		return "lan.mink.appstore".equals(getPackageManager().getInstallerPackageName(getPackageName()));
 	}
 
 	public String getVersionName() {

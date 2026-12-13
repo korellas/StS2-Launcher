@@ -16,6 +16,10 @@ public static class CloudSyncCoordinator
 
     internal static bool LocalBackupEnabled;
 
+    // Keep the game-dependent store type out of the standalone launcher's JIT path.
+    internal static Task FlushAsync() =>
+        CloudStoreHolder.Current?.FlushAsync() ?? Task.CompletedTask;
+
     public static async Task PushFileAsync(ISaveStore local, ICloudSaveStore cloud, string path)
     {
         if (!local.FileExists(path))

@@ -16,6 +16,7 @@ public class LauncherController : IDisposable
     private readonly Action<Action> _runOnMainThread;
     private volatile bool _checkingForUpdates;
     private volatile bool _installingAppUpdate;
+    private bool _installedByMinkStore;
     private string _pendingAppUpdateUrl;
     private string _pendingAppUpdateVersion;
     private string _downloadedApkPath;
@@ -116,6 +117,7 @@ public class LauncherController : IDisposable
         _view.Code.CodeSubmitted += OnCodeSubmitPressed;
         _view.Download.DownloadRequested += OnDownloadPressed;
         _view.Actions.LaunchPressed += OnLaunchPressed;
+        _view.QuitRequested += OnQuitRequested;
         _view.Actions.RetryPressed += OnRetryPressed;
         _view.Actions.LocalBackupToggled += OnLocalBackupToggled;
         _view.Actions.CloudSyncToggled += OnCloudSyncToggled;
@@ -158,7 +160,12 @@ public class LauncherController : IDisposable
 
         // Lazy, non-blocking APK update check. Runs in the background and only
         // updates the version label — PLAY/LAUNCH is never gated on this task.
-        _ = AutoCheckAppUpdateAsync();
+        _installedByMinkStore =
+            LauncherModel.GetGodotApp()?.Call("installedByMinkStore").AsBool() == true;
+        if (_installedByMinkStore)
+            _view.SetVersionStatus($"v{AppUpdateChecker.GetInstalledVersion()} · Mink Store");
+        else
+            _ = AutoCheckAppUpdateAsync();
 
         // Lazy, non-blocking Steam community news fetch. Same pattern: failures
         // collapse the section to "(news unavailable)" and never block launch.
@@ -380,7 +387,7 @@ public class LauncherController : IDisposable
         _view.Actions.SetUpdateButtonText("Checking...");
 
         // Check for launcher (APK) updates from GitHub in parallel with game file updates.
-        var appUpdateTask = CheckAppUpdateAsync();
+        var appUpdateTask = _installedByMinkStore ? Task.CompletedTask : CheckAppUpdateAsync();
         await _model.CheckForUpdatesAsync();
         await appUpdateTask;
 
@@ -669,6 +676,24 @@ public class LauncherController : IDisposable
     }
 
     private void OnLaunchPressed() => _model.Launch();
+
+    private async void OnQuitRequested()
+    {
+        try
+        {
+            if (_model.InGameMode)
+                await CloudSyncCoordinator.FlushAsync();
+            _runOnMainThread(() => LauncherModel.GetGodotApp()?.Call("quitApp"));
+        }
+        catch (TimeoutException)
+        {
+            _runOnMainThread(() => _view.SetStatus(Localization.Tr("QUIT_CLOUD_PENDING")));
+        }
+        catch (Exception ex)
+        {
+            PatchHelper.Log($"[Launcher] quit failed: {ex.Message}");
+        }
+    }
 
     private void OnPatchLog(string msg)
     {

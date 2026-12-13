@@ -49,15 +49,17 @@ public class LauncherView
         {
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            AnchorTop = 0.56f,
-            AnchorBottom = 0.56f,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
             GrowHorizontal = Control.GrowDirection.Both,
             GrowVertical = Control.GrowDirection.Both,
         };
         menu.CustomMinimumSize = new Vector2((int)(520 * scale), 0);
         menu.AddThemeConstantOverride("separation", (int)(2 * scale));
-        parent.AddChild(menu);
         _menu = menu;
+        menu.Resized += FitMenu;
+        parent.Resized += FitMenu;
+        parent.AddChild(menu);
 
         // The replacement artwork identifies compatibility. The adjacent plain
         // text makes the project's unofficial status explicit.
@@ -246,7 +248,8 @@ public class LauncherView
         menu.AddChild(legalEntry);
 
         var quitEntry = new GameMenuButton(Localization.Tr("MENU_QUIT"), scale);
-        quitEntry.Pressed += () => ShowConfirmation(Localization.Tr("QUIT_CONFIRM"), QuitApp);
+        quitEntry.Pressed += () =>
+            ShowConfirmation(Localization.Tr("QUIT_CONFIRM"), () => QuitRequested?.Invoke());
         menu.AddChild(quitEntry);
 
         // Footer: version on the left, FMOD attribution on the right. The credit
@@ -265,6 +268,7 @@ public class LauncherView
             GrowVertical = Control.GrowDirection.Begin,
         };
         parent.AddChild(footer);
+        parent.MoveChild(footer, menu.GetIndex());
 
         _versionLabel = new StyledLabel("", scale, fontSize: 11, align: HorizontalAlignment.Left);
         _versionLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -353,9 +357,22 @@ public class LauncherView
         Actions.HideAll();
     }
 
+    private void FitMenu()
+    {
+        if (_menu.Size.Y <= 0 || _parent.Size.Y <= 0)
+            return;
+        _menu.PivotOffset = _menu.Size * 0.5f;
+        _menu.Scale = Vector2.One * Mathf.Min(1f, _parent.Size.Y * 0.96f / _menu.Size.Y);
+    }
+
+    private int _keyboardHeight = -1;
+
     public void UpdateKeyboardOffset()
     {
         var kbHeight = DisplayServer.VirtualKeyboardGetHeight();
+        if (kbHeight == _keyboardHeight)
+            return;
+        _keyboardHeight = kbHeight;
         if (kbHeight > 0)
         {
             var windowSize = DisplayServer.WindowGetSize();
@@ -405,19 +422,7 @@ public class LauncherView
         }
     }
 
-    // Same exit path the game's own Quit takes, so leaving from the launcher and
-    // leaving from the game behave identically.
-    private static void QuitApp()
-    {
-        try
-        {
-            LauncherModel.GetGodotApp()?.Call("quitApp");
-        }
-        catch (Exception ex)
-        {
-            PatchHelper.Log($"[Launcher] quit failed: {ex.Message}");
-        }
-    }
+    public event Action QuitRequested;
 
     public void ShowConfirmation(string message, Action onConfirmed)
     {

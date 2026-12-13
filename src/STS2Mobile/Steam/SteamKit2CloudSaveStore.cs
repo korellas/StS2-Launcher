@@ -38,11 +38,7 @@ public class SteamKit2CloudSaveStore : ICloudSaveStore, IDisposable
         CloudStoreHolder.Current = this;
     }
 
-    public void Flush(int timeoutMs = 5000)
-    {
-        _writeQueue.Flush(timeoutMs);
-        _connection.Flush();
-    }
+    public Task FlushAsync() => _writeQueue.FlushAsync();
 
     public void Dispose()
     {
